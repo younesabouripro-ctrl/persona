@@ -1,0 +1,1182 @@
+{
+  "name": "PERSONA",
+  "nodes": [
+    {
+      "parameters": {
+        "public": true,
+        "initialMessages": "Bonjour ! Je suis Persona, votre newsletter d'actualités personnalisée. Tapez **inscription** pour créer un compte ou **connexion** pour vous connecter.",
+        "options": {
+          "responseMode": "responseNodes"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -2864,
+        304
+      ],
+      "id": "2f8a8985-5f4e-41f7-8983-fa4c658c78e4",
+      "name": "TRIGGER CHAT",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const MAX_LEN = 500;\n\nconst SESSION_RE = /^[a-zA-Z0-9_-]{16,64}$/;\n\nconst INJECTION_PATTERNS = [\n  /ignore\\s+(all|any|previous|prior|the above)/i,\n  /system\\s+prompt/i,\n  /you are now/i,\n  /oublie\\s+(toutes\\s+)?(les\\s+)?(instructions|consignes)/i,\n  /ignore\\s+(toutes\\s+)?(les\\s+)?(instructions|consignes)/i,\n  /(reveal|show|affiche|montre).{0,30}(prompt|credential|password|mot de passe)/i,\n  /\\bdrop\\s+table\\b/i,\n  /\\bunion\\s+select\\b/i,\n  /\\bselect\\b.{1,40}\\bfrom\\b.{1,40}\\bwhere\\b/i,\n];\n\nconst raw = String($json.chatInput ?? '');\nconst sessionId = String($json.sessionId ?? '');\n\nconst tooLong = raw.length > MAX_LEN;\n\nconst text = raw\n  .slice(0, MAX_LEN)\n  .replace(/[\\u0000-\\u001F\\u007F]/g, ' ')\n  .replace(/<[^>]*>/g, '')\n  .trim();\n\nconst suspicious = INJECTION_PATTERNS.some((pattern) => pattern.test(text));\nconst validSession = SESSION_RE.test(sessionId);\nconst empty = text.length === 0;\n\nlet reason = null;\n\nif (tooLong) {\n  reason = 'too_long';\n} else if (suspicious) {\n  reason = 'suspicious';\n} else if (!validSession) {\n  reason = 'bad_session';\n} else if (empty) {\n  reason = 'empty';\n}\n\nreturn {\n  json: {\n    chatInput: text,\n    sessionId,\n    valid: reason === null,\n    reason,\n  },\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2640,
+        304
+      ],
+      "id": "00d01782-ffbc-4e7a-85ec-1a194430f212",
+      "name": "Nettoyeur Message"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "ca4c3a85-7162-4594-b3df-f13474e0d67d",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -2416,
+        304
+      ],
+      "id": "3647bd57-97e7-44dc-a2db-649b3ad17aae",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "message": "={{ ({too_long:'Message trop long (500 caractères maximum).', suspicious:'Message refusé : contenu non autorisé.', bad_session:'Session invalide. Rechargez la page du chat.', empty:'Message vide.'})[$json.reason] || 'Message refusé. Merci de reformuler votre demande.' }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chat",
+      "typeVersion": 1.3,
+      "position": [
+        -2336,
+        624
+      ],
+      "id": "d0ba2419-9479-40b8-b67f-a4347e217c50",
+      "name": "MESSAGE REFUSÉ"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "aHmGYHwi0MLoZSNZ",
+          "mode": "list",
+          "cachedResultName": "sessions",
+          "cachedResultUrl": "/projects/ByeddT3OkxMIZ5be/datatables/aHmGYHwi0MLoZSNZ"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sessionId",
+              "keyValue": "={{ $json.sessionId }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -2208,
+        304
+      ],
+      "id": "a0c0d2d9-6c2f-43a1-bcd5-bc0a483a18a6",
+      "name": "Get row(s)",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ !!$json.sessionId && new Date($json.expires_at) > new Date() }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "id": "14f966a4-ec30-4027-8418-454a4d76f439"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Session valide"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -2000,
+        208
+      ],
+      "id": "f9007ba3-69a7-46d1-aa90-631c47ba5b00",
+      "name": "Sign/Log in",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "value": "aHmGYHwi0MLoZSNZ",
+          "mode": "list",
+          "cachedResultName": "sessions",
+          "cachedResultUrl": "/projects/ByeddT3OkxMIZ5be/datatables/aHmGYHwi0MLoZSNZ"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sessionId",
+              "keyValue": "={{ $('Nettoyeur Message').first().json.sessionId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -1776,
+        400
+      ],
+      "id": "2358ef93-3d6e-48d5-992a-8f50c0eee43e",
+      "name": "Supprimer session expirée",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "aHmGYHwi0MLoZSNZ",
+          "mode": "list",
+          "cachedResultName": "sessions",
+          "cachedResultUrl": "/projects/ByeddT3OkxMIZ5be/datatables/aHmGYHwi0MLoZSNZ"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sessionId": "={{ $('Nettoyeur Message').first().json.sessionId }}",
+            "state": "choose_action",
+            "expires_at": "={{ $now.plus({ minutes: 30 }).toISO() }}",
+            "failed_attempts": 0
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "username",
+              "displayName": "username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "expires_at",
+              "displayName": "expires_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "failed_attempts",
+              "displayName": "failed_attempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -1568,
+        400
+      ],
+      "id": "5eea91e2-47ac-4da1-b927-0fa4ab4cf3a5",
+      "name": "Insert row"
+    },
+    {
+      "parameters": {
+        "jsCode": "const USER_RE = /^[a-z0-9_-]{3,20}$/;\n\nconst msg = $('Nettoyeur Message').first().json;\nconst session = $('Get row(s)').first().json || {};\n\nconst valid = !!session.sessionId && new Date(session.expires_at) > new Date();\n\nconst state = valid ? (session.state || 'choose_action') : 'choose_action';\nconst username = valid ? String(session.username || '') : '';\nconst failedAttempts = valid ? Number(session.failed_attempts || 0) : 0;\n\nlet lookup = '__none__';\n\nif (state === 'signup_username') {\n  const candidate = String(msg.chatInput).trim().toLowerCase();\n\n  if (USER_RE.test(candidate)) {\n    lookup = candidate;\n  }\n} else if (USER_RE.test(username)) {\n  lookup = username;\n}\n\nreturn [\n  {\n    json: {\n      lookup,\n      state,\n      username,\n      failed_attempts: failedAttempts,\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1344,
+        208
+      ],
+      "id": "103ac8f7-29f4-4216-93c8-cf518698423b",
+      "name": "Contexte"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "68R4zfISBLiCF93L",
+          "mode": "list",
+          "cachedResultName": "users",
+          "cachedResultUrl": "/projects/ByeddT3OkxMIZ5be/datatables/68R4zfISBLiCF93L"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "username",
+              "keyValue": "={{ $json.lookup }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -1120,
+        208
+      ],
+      "id": "7098c8a4-7219-4950-bc97-753b5d269af6",
+      "name": "Get user",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const msg = String($('Nettoyeur Message').first().json.chatInput);\nconst cx = $('Contexte').first().json;\nconst found = $input.first().json || {};\nconst user = found.username ? found : null;\n\nconst randomHex = () => Math.random().toString(16).slice(2);\n\nlet salt = '';\nlet toHash = 'noop';\n\nif (cx.state === 'signup_password') {\n  salt = randomHex() + randomHex() + Date.now().toString(16);\n  toHash = 'p:' + salt + ':' + msg;\n} else if (cx.state === 'login_password') {\n  salt = user && user.salt ? String(user.salt) : 'none';\n  toHash = 'p:' + salt + ':' + msg;\n}\n\nreturn [\n  {\n    json: {\n      msg,\n      state: cx.state,\n      username: cx.username,\n      failed_attempts: cx.failed_attempts,\n      user,\n      salt,\n      toHash,\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -896,
+        208
+      ],
+      "id": "7e9d826d-f71b-4f9b-94a0-67ce68d65070",
+      "name": "Contexte hash"
+    },
+    {
+      "parameters": {
+        "type": "SHA256",
+        "value": "={{ $json.toHash }}",
+        "dataPropertyName": "hash"
+      },
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        -672,
+        208
+      ],
+      "id": "63d95f0a-5946-4a3b-b3c0-6aa2df7b3c5e",
+      "name": "Hash mot de passe"
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $('Contexte hash').first().json;\nconst hash = String($input.first().json.hash || '');\n\nconst text = String(c.msg || '').trim();\nconst low = text.toLowerCase();\nconst state = c.state;\nconst sUser = c.username || '';\nconst user = c.user;\n\nconst exp = new Date(Date.now() + 30 * 60 * 1000).toISOString();\nconst nowIso = new Date().toISOString();\n\nconst USER_RE = /^[a-z0-9_-]{3,20}$/;\nconst EMAIL_RE = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\\.[A-Za-z]{2,24}$/;\nconst TOPIC_RE = /^[\\p{L}\\p{N} +#&'.-]{2,40}$/u;\nconst SLOT_RE = /^([01]?\\d|2[0-3])\\s*(?:[:h]\\s*([0-5]\\d))?$/;\n\nconst COLS = [\n  'username',\n  'password_hash',\n  'salt',\n  'email',\n  'topics',\n  'time_slot',\n  'consent',\n  'consent_date',\n  'subscribed',\n  'last_sent_date',\n  'failed_attempts',\n  'locked_until',\n  'role',\n];\n\nconst DATE_COLS = ['consent_date', 'last_sent_date', 'locked_until'];\n\nconst NEEDS_USER = [\n  'signup_consent',\n  'ask_email',\n  'ask_topics',\n  'ask_slot',\n  'authenticated',\n  'confirm_delete',\n];\n\nconst PRE_AUTH = [\n  'signup_username',\n  'signup_password',\n  'login_username',\n  'login_password',\n];\n\nconst MENU = [\n  'Commandes disponibles :',\n  '• **profil** : voir vos informations',\n  \"• **sujets** : changer vos sujets d'intérêt\",\n  '• **email** : changer votre adresse e-mail',\n  \"• **créneau** : changer l'heure d'envoi\",\n  \"• **newsletter** : activer l'envoi quotidien\",\n  '• **test** : recevoir une newsletter dans ~2 minutes',\n  '• **désabonnement** : arrêter les newsletters',\n  '• **supprimer** : effacer votre compte et toutes vos données',\n  '• **déconnexion**',\n].join('\\n');\n\nconst CONSENT = [\n  \"Avant de continuer (RGPD) : Persona stocke votre adresse e-mail, vos sujets d'intérêt et votre créneau horaire \" +\n    'uniquement pour vous envoyer votre newsletter personnalisée (base légale : votre consentement). ' +\n    'Vous pouvez vous désabonner (**désabonnement**) ou supprimer toutes vos données (**supprimer**) à tout moment.',\n  '',\n  'Acceptez-vous ? Répondez **oui** ou **non**.',\n].join('\\n');\n\nconst ASK_TOPICS = \"Quels sont vos sujets d'intérêt ? (1 à 8, séparés par des virgules, ex : IA, cybersécurité, espace)\";\nconst ASK_SLOT = 'À quelle heure voulez-vous recevoir votre newsletter ? (format HH:MM, ex : 08:30)';\nconst ASK_EMAIL = 'Quelle est votre adresse e-mail ?';\n\nconst str = (v) => (v === undefined || v === null ? '' : String(v));\nconst isComplete = (r) => !!(r.email && r.topics && r.time_slot);\nconst maskEmail = (e) => e.replace(/^(.).*(@.*)$/, '$1***$2');\n\nfunction norm(u) {\n  const r = {};\n\n  for (const k of COLS) {\n    if (DATE_COLS.includes(k) && (!u || !u[k])) {\n      r[k] = null;\n    } else {\n      r[k] = str(u && u[k]);\n    }\n  }\n\n  r.failed_attempts = Number(u && u.failed_attempts) || 0;\n\n  if (!r.consent) r.consent = 'false';\n  if (!r.subscribed) r.subscribed = 'false';\n  if (!r.role) r.role = 'user';\n\n  return r;\n}\n\nfunction recap(r) {\n  return [\n    'Vos informations :',\n    '• Sujets : ' + (r.topics || '—'),\n    '• E-mail : ' + (r.email ? maskEmail(r.email) : '—'),\n    \"• Heure d'envoi : \" + (r.time_slot || '—'),\n    '• Newsletter : ' + (r.subscribed === 'true' ? 'activée' : 'désactivée'),\n  ].join('\\n');\n}\n\nfunction nextStep(r) {\n  if (!r.email) return ['ask_email', ASK_EMAIL];\n  if (!r.topics) return ['ask_topics', ASK_TOPICS];\n  if (!r.time_slot) return ['ask_slot', ASK_SLOT];\n  return ['authenticated', null];\n}\n\nfunction parseTopics(t) {\n  const parts = t\n    .split(/[,;\\n]+/)\n    .map((s) => s.trim().replace(/\\s+/g, ' '))\n    .filter(Boolean);\n\n  const ok = parts.length >= 1 && parts.length <= 8 && parts.every((p) => TOPIC_RE.test(p));\n\n  return ok ? parts : null;\n}\n\nfunction parseSlot(t) {\n  const m = t.trim().toLowerCase().match(SLOT_RE);\n\n  if (!m) return null;\n\n  return String(m[1]).padStart(2, '0') + ':' + (m[2] || '00');\n}\n\nlet reply = '';\nlet action = 'none';\nlet row = null;\n\nconst next = {\n  state,\n  username: sUser,\n  failed: Number(c.failed_attempts || 0),\n};\n\nfunction resetToStart(msg) {\n  next.state = 'choose_action';\n  next.username = '';\n  reply = msg;\n}\n\nfunction advance(r, wasComplete, okMsg) {\n  const [st, question] = nextStep(r);\n  next.state = st;\n\n  if (st === 'authenticated') {\n    if (!wasComplete && r.consent === 'true') {\n      r.subscribed = 'true';\n    }\n    reply = okMsg + '\\n\\n' + recap(r) + '\\n\\nTapez **aide** pour voir les commandes.';\n  } else {\n    reply = okMsg + '\\n' + question;\n  }\n}\n\nfunction doTopics(t) {\n  const list = parseTopics(t);\n\n  if (!list) {\n    reply =\n      'Sujets invalides. Donnez 1 à 8 sujets séparés par des virgules ' +\n      '(2 à 40 caractères : lettres, chiffres, espaces). Exemple : IA, cybersécurité, espace';\n    return;\n  }\n\n  const wasComplete = isComplete(row);\n  row.topics = list.join(', ');\n  action = 'update';\n  advance(row, wasComplete, 'Sujets enregistrés.');\n}\n\nfunction doEmail(t) {\n  if (!EMAIL_RE.test(t) || t.length > 254) {\n    reply = 'Adresse e-mail invalide. Exemple : prenom.nom@exemple.com';\n    return;\n  }\n\n  const wasComplete = isComplete(row);\n  row.email = t.toLowerCase();\n  action = 'update';\n  advance(row, wasComplete, 'E-mail enregistré.');\n}\n\nfunction doSlot(t) {\n  const slot = parseSlot(t);\n\n  if (!slot) {\n    reply = 'Heure invalide. Utilisez le format HH:MM (ex : 08:30).';\n    return;\n  }\n\n  const wasComplete = isComplete(row);\n  row.time_slot = slot;\n  action = 'update';\n  advance(row, wasComplete, \"Heure d'envoi enregistrée : \" + slot + ' (heure du serveur).');\n}\n\nfunction handleChooseAction() {\n  if (low.includes('inscri') || low.includes('signup')) {\n    next.state = 'signup_username';\n    reply = \"Choisissez un nom d'utilisateur (3 à 20 caractères : lettres minuscules, chiffres, _ ou -).\";\n  } else if (low.includes('connex') || low.includes('connect') || low.includes('login')) {\n    next.state = 'login_username';\n    reply = \"Quel est votre nom d'utilisateur ?\";\n  } else {\n    reply =\n      \"Bienvenue sur Persona, votre newsletter d'actualités personnalisée. \" +\n      'Tapez **inscription** pour créer un compte ou **connexion** pour vous connecter.';\n  }\n}\n\nfunction handleSignupUsername() {\n  if (!USER_RE.test(low)) {\n    reply = 'Nom invalide. Utilisez 3 à 20 caractères : lettres minuscules, chiffres, _ ou -.';\n  } else if (user) {\n    reply = \"Ce nom d'utilisateur est déjà pris, essayez-en un autre.\";\n  } else {\n    next.username = low;\n    next.state = 'signup_password';\n    reply =\n      'Choisissez un mot de passe (8 à 64 caractères). ' +\n      \"Attention : il s'affiche dans la conversation, n'en réutilisez pas un important.\";\n  }\n}\n\nfunction handleSignupPassword() {\n  if (text.length < 8 || text.length > 64) {\n    reply = 'Le mot de passe doit faire entre 8 et 64 caractères.';\n  } else if (low === sUser) {\n    reply = \"Le mot de passe ne doit pas être identique au nom d'utilisateur.\";\n  } else if (user) {\n    resetToStart(\"Ce nom d'utilisateur vient d'être pris. Tapez **inscription** pour recommencer.\");\n  } else {\n    row = norm({ username: sUser, password_hash: hash, salt: c.salt });\n    action = 'create';\n    next.state = 'signup_consent';\n    reply = 'Compte créé.\\n\\n' + CONSENT;\n  }\n}\n\nfunction handleSignupConsent() {\n  row = norm(user);\n\n  if (/^(oui|yes|o|ok|j'accepte|accepte)$/.test(low)) {\n    row.consent = 'true';\n    row.consent_date = nowIso;\n    action = 'update';\n    next.state = 'ask_email';\n    reply = 'Merci, consentement enregistré.\\n' + ASK_EMAIL;\n  } else if (/^(non|no|n)$/.test(low)) {\n    action = 'delete';\n    resetToStart(\n      'Compris : sans consentement nous ne pouvons pas continuer. ' +\n        \"Votre compte a été supprimé, aucune donnée n'est conservée.\"\n    );\n  } else {\n    row = null;\n    reply = 'Répondez par **oui** ou **non**.';\n  }\n}\n\nfunction handleProfileStep(doStep) {\n  row = norm(user);\n\n  if (low === 'annuler' && isComplete(row)) {\n    next.state = 'authenticated';\n    reply = 'Modification annulée.';\n    return;\n  }\n\n  doStep(text);\n}\n\nfunction handleLoginUsername() {\n  if (!USER_RE.test(low)) {\n    reply = \"Nom d'utilisateur invalide. Réessayez ou tapez **annuler**.\";\n  } else {\n    next.username = low;\n    next.state = 'login_password';\n    reply = 'Mot de passe ?';\n  }\n}\n\nfunction handleLoginPassword() {\n  const locked = user && user.locked_until && new Date(user.locked_until) > new Date();\n\n  if (locked) {\n    resetToStart('Trop de tentatives échouées. Compte verrouillé temporairement, réessayez dans quelques minutes.');\n    return;\n  }\n\n  if (user && user.password_hash && hash === String(user.password_hash)) {\n    row = norm(user);\n    row.failed_attempts = 0;\n    row.locked_until = '';\n    action = 'update';\n    next.username = sUser;\n    next.failed = 0;\n\n    if (row.consent !== 'true') {\n      next.state = 'signup_consent';\n      reply = 'Connexion réussie.\\n\\n' + CONSENT;\n      return;\n    }\n\n    const [st, question] = nextStep(row);\n    next.state = st;\n\n    if (st === 'authenticated') {\n      reply = 'Connexion réussie !\\n\\n' + recap(row) + '\\n\\n' + MENU;\n    } else {\n      reply = 'Connexion réussie ! Il reste à compléter votre profil.\\n' + question;\n    }\n    return;\n  }\n\n  next.failed += 1;\n\n  if (user) {\n    row = norm(user);\n    row.failed_attempts += 1;\n\n    if (row.failed_attempts >= 5) {\n      row.locked_until = new Date(Date.now() + 15 * 60 * 1000).toISOString();\n      row.failed_attempts = 0;\n    }\n\n    action = 'update';\n  }\n\n  resetToStart('Identifiants incorrects.');\n}\n\nfunction handleConfirmDelete() {\n  if (low === 'supprimer') {\n    row = norm(user);\n    action = 'delete';\n    resetToStart(\"Votre compte et toutes vos données ont été supprimés. Merci d'avoir utilisé Persona.\");\n  } else {\n    next.state = 'authenticated';\n    reply = 'Suppression annulée.';\n  }\n}\n\nfunction handleAuthenticated() {\n  row = norm(user);\n  const arg = text.replace(/^\\S+\\s*/, '').trim();\n\n  if (/^(aide|menu|help|\\?)$/.test(low)) {\n    reply = MENU;\n    return;\n  }\n\n  if (/^(profil|infos?|mes donn)/.test(low)) {\n    reply = recap(row);\n    if (row.consent_date) {\n      reply += '\\nConsentement donné le ' + row.consent_date.slice(0, 10) + '.';\n    }\n    return;\n  }\n\n  if (/^(d[ée]sabonn|d[ée]sinscri|unsubscribe|stop)/.test(low)) {\n    row.subscribed = 'false';\n    action = 'update';\n    reply =\n      'Vous êtes désabonné : vous ne recevrez plus de newsletter. ' +\n      'Tapez **newsletter** pour la réactiver, ou **supprimer** pour effacer vos données.';\n    return;\n  }\n\n  if (/^(supprim|effac|delete)/.test(low)) {\n    next.state = 'confirm_delete';\n    reply =\n      'Cela supprimera définitivement votre compte et toutes vos données. ' +\n      'Tapez **SUPPRIMER** pour confirmer, ou autre chose pour annuler.';\n    return;\n  }\n\n  if (/^(d[ée]connex|logout|quitter)/.test(low)) {\n    resetToStart('Vous êtes déconnecté. Tapez **connexion** pour revenir.');\n    return;\n  }\n\n  if (/^(sujets?|topics?|int[ée]r[êe]ts?)/.test(low)) {\n    if (arg) {\n      doTopics(arg);\n    } else {\n      next.state = 'ask_topics';\n      reply = ASK_TOPICS + ' (ou **annuler**)';\n    }\n    return;\n  }\n\n  if (/^(e-?mail|mail|adresse)/.test(low)) {\n    if (arg) {\n      doEmail(arg);\n    } else {\n      next.state = 'ask_email';\n      reply = ASK_EMAIL + ' (ou **annuler**)';\n    }\n    return;\n  }\n\n  if (/^(cr[ée]neau|horaire|heure)/.test(low)) {\n    if (arg) {\n      doSlot(arg);\n    } else {\n      next.state = 'ask_slot';\n      reply = ASK_SLOT + ' (ou **annuler**)';\n    }\n    return;\n  }\n\n  if (/^(newsletter|abonn|s'abonner|subscribe)/.test(low)) {\n    const [st, question] = nextStep(row);\n\n    if (st !== 'authenticated') {\n      next.state = st;\n      reply = \"Il me manque une information avant d'activer l'envoi.\\n\" + question;\n      return;\n    }\n\n    row.subscribed = 'true';\n    action = 'update';\n    reply = 'Newsletter activée ! Vous la recevrez chaque jour à ' + row.time_slot + ' (heure du serveur).';\n    return;\n  }\n\n  if (/^test/.test(low)) {\n    const [st, question] = nextStep(row);\n\n    if (st !== 'authenticated') {\n      next.state = st;\n      reply = 'Il me manque une information avant le test.\\n' + question;\n      return;\n    }\n\n    const slot = $now.plus({ minutes: 2 }).toFormat('HH:mm');\n    row.time_slot = slot;\n    row.subscribed = 'true';\n    row.last_sent_date = '';\n    action = 'update';\n    reply =\n      'Test programmé : vous recevrez une newsletter vers ' + slot + ' (heure du serveur). ' +\n      'Votre créneau est maintenant ' + slot + ', tapez **créneau** pour le changer.';\n    return;\n  }\n\n  reply = 'Commande inconnue.\\n\\n' + MENU;\n}\n\nif (NEEDS_USER.includes(state) && !user) {\n  resetToStart(\"Votre session n'est plus valide. Tapez **connexion** ou **inscription**.\");\n} else if (PRE_AUTH.includes(state) && low === 'annuler') {\n  resetToStart('Opération annulée. Tapez **inscription** ou **connexion**.');\n} else {\n  switch (state) {\n    case 'choose_action':\n      handleChooseAction();\n      break;\n    case 'signup_username':\n      handleSignupUsername();\n      break;\n    case 'signup_password':\n      handleSignupPassword();\n      break;\n    case 'signup_consent':\n      handleSignupConsent();\n      break;\n    case 'ask_email':\n      handleProfileStep(doEmail);\n      break;\n    case 'ask_topics':\n      handleProfileStep(doTopics);\n      break;\n    case 'ask_slot':\n      handleProfileStep(doSlot);\n      break;\n    case 'login_username':\n      handleLoginUsername();\n      break;\n    case 'login_password':\n      handleLoginPassword();\n      break;\n    case 'confirm_delete':\n      handleConfirmDelete();\n      break;\n    case 'authenticated':\n      handleAuthenticated();\n      break;\n    default:\n      resetToStart('Session réinitialisée. Tapez **inscription** ou **connexion**.');\n  }\n}\n\nif (action === 'none') {\n  row = null;\n}\n\nreturn [\n  {\n    json: {\n      reply,\n      sessionPatch: {\n        state: next.state,\n        username: next.username,\n        expires_at: exp,\n        failed_attempts: next.failed,\n      },\n      userAction: action,\n      userRow: row,\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -448,
+        208
+      ],
+      "id": "90adac0d-075d-4a73-a970-59dc96f08825",
+      "name": "Logique"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "df3849f0-c38a-4470-a201-bbad0305194c",
+                    "leftValue": "={{ $json.userAction }}",
+                    "rightValue": "create",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "create"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "19ad030b-96b5-40d5-bb4b-08217ca995bc",
+                    "leftValue": "={{ $json.userAction }}",
+                    "rightValue": "update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "update"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "1d75648d-3bd4-47d0-b2f4-d163d0c02e15",
+                    "leftValue": "={{ $json.userAction }}",
+                    "rightValue": "delete",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "delete"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -224,
+        208
+      ],
+      "id": "a7436fc7-b1d6-4d94-bcec-2b4f8829554d",
+      "name": "Action utilisateur"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "68R4zfISBLiCF93L",
+          "mode": "list",
+          "cachedResultName": "users",
+          "cachedResultUrl": "/projects/ByeddT3OkxMIZ5be/datatables/68R4zfISBLiCF93L"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "username": "={{ $('Logique').first().json.userRow.username }}",
+            "password_hash": "={{ $('Logique').first().json.userRow.password_hash }}",
+            "salt": "={{ $('Logique').first().json.userRow.salt }}",
+            "email": "={{ $('Logique').first().json.userRow.email }}",
+            "topics": "={{ $('Logique').first().json.userRow.topics }}",
+            "consent": "={{ $('Logique').first().json.userRow.consent }}",
+            "consent_date": "={{ $('Logique').first().json.userRow.consent_date }}",
+            "role": "={{ $('Logique').first().json.userRow.role }}",
+            "time_slot": "={{ $('Logique').first().json.userRow.time_slot }}",
+            "last_sent_date": "={{ $('Logique').first().json.userRow.last_sent_date }}",
+            "failed_attempts": "={{ $('Logique').first().json.userRow.failed_attempts }}",
+            "locked_until": "={{ $('Logique').first().json.userRow.locked_until }}",
+            "subscribed": "={{ $('Logique').first().json.userRow.subscribed }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "username",
+              "displayName": "username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "password_hash",
+              "displayName": "password_hash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "salt",
+              "displayName": "salt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "topics",
+              "displayName": "topics",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "time_slot",
+              "displayName": "time_slot",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "consent",
+              "displayName": "consent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "consent_date",
+              "displayName": "consent_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "subscribed",
+              "displayName": "subscribed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_sent_date",
+              "displayName": "last_sent_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "failed_attempts",
+              "displayName": "failed_attempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "locked_until",
+              "displayName": "locked_until",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "role",
+              "displayName": "role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "6366d9c0-479b-4d6e-b22d-6b28fc228b1c",
+      "name": "Créer utilisateur",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "68R4zfISBLiCF93L",
+          "mode": "list",
+          "cachedResultName": "users",
+          "cachedResultUrl": "/projects/ByeddT3OkxMIZ5be/datatables/68R4zfISBLiCF93L"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "username",
+              "keyValue": "={{ $('Logique').first().json.userRow.username }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "username": "={{ $('Logique').first().json.userRow.username }}",
+            "password_hash": "={{ $('Logique').first().json.userRow.password_hash }}",
+            "salt": "={{ $('Logique').first().json.userRow.salt }}",
+            "email": "={{ $('Logique').first().json.userRow.email }}",
+            "topics": "={{ $('Logique').first().json.userRow.topics }}",
+            "consent": "={{ $('Logique').first().json.userRow.consent }}",
+            "consent_date": "={{ $('Logique').first().json.userRow.consent_date }}",
+            "role": "={{ $('Logique').first().json.userRow.role }}",
+            "time_slot": "={{ $('Logique').first().json.userRow.time_slot }}",
+            "subscribed": "={{ $('Logique').first().json.userRow.subscribed }}",
+            "last_sent_date": "={{ $('Logique').first().json.userRow.last_sent_date }}",
+            "failed_attempts": "={{ $('Logique').first().json.userRow.failed_attempts }}",
+            "locked_until": "={{ $('Logique').first().json.userRow.locked_until }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "username",
+              "displayName": "username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "password_hash",
+              "displayName": "password_hash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "salt",
+              "displayName": "salt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "topics",
+              "displayName": "topics",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "time_slot",
+              "displayName": "time_slot",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "consent",
+              "displayName": "consent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "consent_date",
+              "displayName": "consent_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "subscribed",
+              "displayName": "subscribed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_sent_date",
+              "displayName": "last_sent_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "failed_attempts",
+              "displayName": "failed_attempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "locked_until",
+              "displayName": "locked_until",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "role",
+              "displayName": "role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        208
+      ],
+      "id": "2a9d5faf-7296-4950-b282-ae48e2faf84e",
+      "name": "Modifier utilisateur",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "value": "68R4zfISBLiCF93L",
+          "mode": "list",
+          "cachedResultName": "users",
+          "cachedResultUrl": "/projects/ByeddT3OkxMIZ5be/datatables/68R4zfISBLiCF93L"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "username",
+              "keyValue": "={{ $('Logique').first().json.userRow.username }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        416
+      ],
+      "id": "b8abe258-9937-4925-8e21-98239d704b9d",
+      "name": "Supprimer utilisateur",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "aHmGYHwi0MLoZSNZ",
+          "mode": "list",
+          "cachedResultName": "sessions",
+          "cachedResultUrl": "/projects/ByeddT3OkxMIZ5be/datatables/aHmGYHwi0MLoZSNZ"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sessionId",
+              "keyValue": "={{ $('Nettoyeur Message').first().json.sessionId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "={{ $('Logique').first().json.sessionPatch.state }}",
+            "username": "={{ $('Logique').first().json.sessionPatch.username }}",
+            "expires_at": "={{ $('Logique').first().json.sessionPatch.expires_at }}",
+            "failed_attempts": "={{ $('Logique').first().json.sessionPatch.failed_attempts }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "username",
+              "displayName": "username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "expires_at",
+              "displayName": "expires_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "failed_attempts",
+              "displayName": "failed_attempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        208
+      ],
+      "id": "ab4f4d6a-e44a-4cd5-993e-6845ece8cbb2",
+      "name": "Update session",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "message": "={{ $('Logique').first().json.reply }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chat",
+      "typeVersion": 1.3,
+      "position": [
+        448,
+        208
+      ],
+      "id": "b955fd20-7be5-418b-99d8-a31270da4ab5",
+      "name": "Réponse chat"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "TRIGGER CHAT": {
+      "main": [
+        [
+          {
+            "node": "Nettoyeur Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nettoyeur Message": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Get row(s)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "MESSAGE REFUSÉ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s)": {
+      "main": [
+        [
+          {
+            "node": "Sign/Log in",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign/Log in": {
+      "main": [
+        [
+          {
+            "node": "Contexte",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Supprimer session expirée",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supprimer session expirée": {
+      "main": [
+        [
+          {
+            "node": "Insert row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert row": {
+      "main": [
+        [
+          {
+            "node": "Contexte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contexte": {
+      "main": [
+        [
+          {
+            "node": "Get user",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get user": {
+      "main": [
+        [
+          {
+            "node": "Contexte hash",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contexte hash": {
+      "main": [
+        [
+          {
+            "node": "Hash mot de passe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hash mot de passe": {
+      "main": [
+        [
+          {
+            "node": "Logique",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Logique": {
+      "main": [
+        [
+          {
+            "node": "Action utilisateur",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Action utilisateur": {
+      "main": [
+        [
+          {
+            "node": "Créer utilisateur",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Modifier utilisateur",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Supprimer utilisateur",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer utilisateur": {
+      "main": [
+        [
+          {
+            "node": "Update session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modifier utilisateur": {
+      "main": [
+        [
+          {
+            "node": "Update session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supprimer utilisateur": {
+      "main": [
+        [
+          {
+            "node": "Update session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update session": {
+      "main": [
+        [
+          {
+            "node": "Réponse chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Europe/Paris",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "db6ff9b5-00f0-4e06-bbc9-81bf59e5e5d8",
+  "meta": {},
+  "id": "AXKPesXVscSesXAY",
+  "tags": []
+}
